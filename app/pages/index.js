@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import Head from "next/head";
-import { TEAMS, predictMatch } from "../lib/predictor";
+import { TEAMS, API_URL } from "../lib/predictor";
 
 const teamList = Object.keys(TEAMS).sort();
 
@@ -38,18 +38,46 @@ export default function Home() {
   const [result, setResult]   = useState(null);
   const [animating, setAnimating] = useState(false);
 
-  function handlePredict() {
+  async function callAPI(a, b, isNeutral) {
+    const ta = TEAMS[a];
+    const tb = TEAMS[b];
+    const res = await fetch(`${API_URL}/predict`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        home_rank: ta.rank,
+        home_pts:  ta.pts,
+        away_rank: tb.rank,
+        away_pts:  tb.pts,
+        neutral:   isNeutral,
+      }),
+    });
+    const data = await res.json();
+    const maxProb = Math.max(data.home_win, data.draw, data.away_win);
+    return {
+      homeWin:    data.home_win,
+      draw:       data.draw,
+      awayWin:    data.away_win,
+      winner:     data.home_win === maxProb ? a
+                : data.away_win === maxProb ? b
+                : "Draw",
+      teamAStats: ta,
+      teamBStats: tb,
+      ptsDiff:    Math.abs(ta.pts - tb.pts).toFixed(0),
+    };
+  }
+
+  async function handlePredict() {
     if (teamA === teamB) return;
     setAnimating(true);
     setResult(null);
-    setTimeout(() => {
-      setResult(predictMatch(teamA, teamB, neutral));
-      setAnimating(false);
-    }, 600);
+    const r = await callAPI(teamA, teamB, neutral);
+    setResult(r);
+    setAnimating(false);
   }
 
   useEffect(() => {
-    setResult(predictMatch(teamA, teamB, neutral));
+    callAPI(teamA, teamB, neutral).then(setResult);
   }, []);
 
   const maxProb = result
