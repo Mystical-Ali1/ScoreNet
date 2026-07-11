@@ -4,6 +4,13 @@ import { TEAMS, API_URL } from "../lib/predictor";
 
 const teamList = Object.keys(TEAMS).sort();
 
+const LOADING_MSGS = [
+  "⚙️  Firing up the model...",
+  "📊  Crunching FIFA rankings...",
+  "🧠  Running neural network...",
+  "⚽  Calculating probabilities...",
+];
+
 function ProbBar({ label, prob, color, highlight }) {
   const pct = (prob * 100).toFixed(1);
   return (
@@ -37,6 +44,7 @@ export default function Home() {
   const [neutral, setNeutral] = useState(true);
   const [result, setResult]   = useState(null);
   const [animating, setAnimating] = useState(false);
+  const [loadingMsg, setLoadingMsg] = useState(0);
 
   async function callAPI(a, b, isNeutral) {
     const ta = TEAMS[a];
@@ -71,7 +79,15 @@ export default function Home() {
     if (teamA === teamB) return;
     setAnimating(true);
     setResult(null);
+    setLoadingMsg(0);
+    const msgs = [0, 1, 2, 3];
+    let i = 0;
+    const interval = setInterval(() => {
+      i = (i + 1) % msgs.length;
+      setLoadingMsg(i);
+    }, 1800);
     const r = await callAPI(teamA, teamB, neutral);
+    clearInterval(interval);
     setResult(r);
     setAnimating(false);
   }
@@ -682,6 +698,35 @@ export default function Home() {
         }
         .footer-note { font-style: italic; margin-top: 4px; opacity: 0.6; }
 
+
+        /* Loading bar */
+        .loading-bar-wrap {
+          margin-top: 12px;
+          height: 3px;
+          background: var(--border);
+          border-radius: 2px;
+          overflow: hidden;
+        }
+        .loading-bar {
+          height: 100%;
+          background: var(--gold);
+          border-radius: 2px;
+          animation: loadslide 1.6s ease-in-out infinite;
+        }
+        @keyframes loadslide {
+          0%   { width: 0%;   margin-left: 0%; }
+          50%  { width: 60%;  margin-left: 20%; }
+          100% { width: 0%;   margin-left: 100%; }
+        }
+
+        /* Button pulse while loading */
+        .predict-btn.loading {
+          animation: pulse 1.6s ease-in-out infinite;
+        }
+        @keyframes pulse {
+          0%, 100% { opacity: 0.5; }
+          50%       { opacity: 0.75; }
+        }
         /* Responsive */
         @media (max-width: 560px) {
           .card { padding: 24px 18px; }
