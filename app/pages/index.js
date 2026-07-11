@@ -9,6 +9,9 @@ const LOADING_MSGS = [
   "📊  Crunching FIFA rankings...",
   "🧠  Running neural network...",
   "⚽  Calculating probabilities...",
+  "🛜  Waking up the server — almost there...",
+  "⏳  Free tier servers sleep between requests...",
+  "🔄  Still calculating, hang tight...",
 ];
 
 function ProbBar({ label, prob, color, highlight }) {
@@ -45,6 +48,7 @@ export default function Home() {
   const [result, setResult]   = useState(null);
   const [animating, setAnimating] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState(0);
+  const [slowLoad, setSlowLoad]   = useState(false);
 
   async function callAPI(a, b, isNeutral) {
     const ta = TEAMS[a];
@@ -85,15 +89,31 @@ export default function Home() {
     const interval = setInterval(() => {
       i = (i + 1) % msgs.length;
       setLoadingMsg(i);
-    }, 1800);
+    }, 1400);
+    const slowTimer = setTimeout(() => setSlowLoad(true), 5000);
     const r = await callAPI(teamA, teamB, neutral);
     clearInterval(interval);
+    clearTimeout(slowTimer);
+    setSlowLoad(false);
     setResult(r);
     setAnimating(false);
   }
 
   useEffect(() => {
-    callAPI(teamA, teamB, neutral).then(setResult);
+    // Wake the server immediately on page load
+    fetch(`${API_URL}/`).catch(() => {});
+
+    // Keep server warm — ping every 14 minutes so it never sleeps
+    const keepAlive = setInterval(() => {
+      fetch(`${API_URL}/`).catch(() => {});
+    }, 14 * 60 * 1000);
+
+    // Run default prediction once server is warm
+    setTimeout(() => {
+      callAPI("Brazil", "Argentina", true).then(setResult);
+    }, 2000);
+
+    return () => clearInterval(keepAlive);
   }, []);
 
   const maxProb = result
@@ -698,6 +718,24 @@ export default function Home() {
         }
         .footer-note { font-style: italic; margin-top: 4px; opacity: 0.6; }
 
+
+        /* Slow load banner */
+        .slow-banner {
+          margin-top: 14px;
+          padding: 12px 16px;
+          background: rgba(201, 168, 76, 0.08);
+          border: 1px solid var(--gold-dim);
+          border-radius: 3px;
+          font-size: 12px;
+          color: var(--text-dim);
+          text-align: center;
+          line-height: 1.6;
+          animation: fadein 0.4s ease;
+        }
+        @keyframes fadein {
+          from { opacity: 0; transform: translateY(-4px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
 
         /* Loading bar */
         .loading-bar-wrap {
