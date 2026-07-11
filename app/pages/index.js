@@ -217,8 +217,21 @@ export default function Home() {
               onClick={handlePredict}
               disabled={teamA === teamB || animating}
             >
-              {animating ? "Analysing..." : "Predict Match"}
+              {animating ? LOADING_MSGS[loadingMsg] : "Predict Match"}
             </button>
+
+            {animating && (
+              <div className="loading-bar-wrap">
+                <div className="loading-bar" />
+              </div>
+            )}
+
+            {animating && slowLoad && (
+              <div className="slow-banner">
+                🛜 The server is waking up from sleep — this only happens once.
+                Subsequent predictions will be instant.
+              </div>
+            )}
 
             {/* Results */}
             {result && !animating && (
