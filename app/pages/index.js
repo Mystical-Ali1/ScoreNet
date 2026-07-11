@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import Head from "next/head";
-import { TEAMS, API_URL } from "../lib/predictor";
+import { TEAMS, predictMatch } from "../lib/predictor";
 
 const teamList = Object.keys(TEAMS).sort();
 
@@ -48,72 +48,25 @@ export default function Home() {
   const [result, setResult]   = useState(null);
   const [animating, setAnimating] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState(0);
-  const [slowLoad, setSlowLoad]   = useState(false);
-
-  async function callAPI(a, b, isNeutral) {
-    const ta = TEAMS[a];
-    const tb = TEAMS[b];
-    const res = await fetch(`${API_URL}/predict`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        home_rank: ta.rank,
-        home_pts:  ta.pts,
-        away_rank: tb.rank,
-        away_pts:  tb.pts,
-        neutral:   isNeutral,
-      }),
-    });
-    const data = await res.json();
-    const maxProb = Math.max(data.home_win, data.draw, data.away_win);
-    return {
-      homeWin:    data.home_win,
-      draw:       data.draw,
-      awayWin:    data.away_win,
-      winner:     data.home_win === maxProb ? a
-                : data.away_win === maxProb ? b
-                : "Draw",
-      teamAStats: ta,
-      teamBStats: tb,
-      ptsDiff:    Math.abs(ta.pts - tb.pts).toFixed(0),
-    };
-  }
 
   async function handlePredict() {
     if (teamA === teamB) return;
     setAnimating(true);
     setResult(null);
     setLoadingMsg(0);
-    const msgs = [0, 1, 2, 3];
     let i = 0;
     const interval = setInterval(() => {
-      i = (i + 1) % msgs.length;
+      i = (i + 1) % LOADING_MSGS.length;
       setLoadingMsg(i);
     }, 1400);
-    const slowTimer = setTimeout(() => setSlowLoad(true), 5000);
-    const r = await callAPI(teamA, teamB, neutral);
+    const r = await predictMatch(teamA, teamB, neutral);
     clearInterval(interval);
-    clearTimeout(slowTimer);
-    setSlowLoad(false);
     setResult(r);
     setAnimating(false);
   }
 
   useEffect(() => {
-    // Wake the server immediately on page load
-    fetch(`${API_URL}/`).catch(() => {});
-
-    // Keep server warm — ping every 14 minutes so it never sleeps
-    const keepAlive = setInterval(() => {
-      fetch(`${API_URL}/`).catch(() => {});
-    }, 14 * 60 * 1000);
-
-    // Run default prediction once server is warm
-    setTimeout(() => {
-      callAPI("Brazil", "Argentina", true).then(setResult);
-    }, 2000);
-
-    return () => clearInterval(keepAlive);
+    predictMatch("Brazil", "Argentina", true).then(setResult);
   }, []);
 
   const maxProb = result
@@ -223,13 +176,6 @@ export default function Home() {
             {animating && (
               <div className="loading-bar-wrap">
                 <div className="loading-bar" />
-              </div>
-            )}
-
-            {animating && slowLoad && (
-              <div className="slow-banner">
-                🛜 The server is waking up from sleep — this only happens once.
-                Subsequent predictions will be instant.
               </div>
             )}
 

@@ -53,5 +53,66 @@ export const TEAMS = {
   "Pakistan":        { rank: 200, pts: 891.24,  flag: "🇵🇰" },
 };
 
-// Replace with your Render URL after deploying the API
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://scorenet-api.onrender.com";
+const SCALER_MIN   = [-209, -1757.0, -0.8999999999999999, 0.0, 1.0, 1.0, 1.0, 1.0];
+const SCALER_SCALE = [1/419, 1/3349, 1/1.8, 1.0, 1/210, 1/210, 1/2163, 1/2163];
+
+let session = null;
+
+async function loadORT() {
+  if (window.ort) return window.ort;
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.js";
+    script.onload = () => resolve(window.ort);
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+async function getSession() {
+  if (session) return session;
+  const ort = await loadORT();
+  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/";
+  session = await ort.InferenceSession.create("/scorenet.onnx");
+  return session;
+}
+
+function softmax(arr) {
+  const max = Math.max(...arr);
+  const exps = arr.map(v => Math.exp(v - max));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map(v => v / sum);
+}
+
+export async function predictMatch(teamA, teamB, neutral = true) {
+  const a = TEAMS[teamA];
+  const b = TEAMS[teamB];
+  if (!a || !b) return null;
+
+  const hf = Math.max(0.3, Math.min(0.9, 1 - a.rank / 220));
+  const af = Math.max(0.3, Math.min(0.9, 1 - b.rank / 220));
+
+  const raw = [
+    a.rank - b.rank, a.pts - b.pts, hf - af,
+    neutral ? 1.0 : 0.0,
+    a.rank, b.rank, a.pts, b.pts,
+  ];
+
+  const scaled = raw.map((v, i) => (v - SCALER_MIN[i]) * SCALER_SCALE[i]);
+
+  const ort  = await loadORT();
+  const sess = await getSession();
+  const tensor = new ort.Tensor("float32", Float32Array.from(scaled), [1, 8]);
+  const output = await sess.run({ features: tensor });
+  const logits = Array.from(output.logits.data);
+  const [awayWin, draw, homeWin] = softmax(logits);
+
+  const maxProb = Math.max(homeWin, draw, awayWin);
+  return {
+    homeWin, draw, awayWin,
+    winner:     homeWin === maxProb ? teamA : awayWin === maxProb ? teamB : "Draw",
+    teamAStats: a,
+    teamBStats: b,
+    ptsDiff:    Math.abs(a.pts - b.pts).toFixed(0),
+  };
+}
